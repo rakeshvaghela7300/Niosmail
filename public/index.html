@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NIOSMAIL - Temporary Email</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ font-family:Arial,sans-serif;
+ background:#f3f7fc;
+ color:#17243a;
+}
+header{
+ background:#10233f;
+ color:white;
+ padding:20px;
+ font-size:25px;
+ font-weight:bold;
+}
+main{
+ max-width:750px;
+ margin:50px auto;
+ padding:20px;
+}
+.card{
+ background:white;
+ padding:25px;
+ border-radius:18px;
+ box-shadow:0 8px 30px #0001;
+}
+h1{text-align:center;color:#10233f}
+p{text-align:center;color:#718096}
+input{
+ width:100%;
+ padding:15px;
+ border:1px solid #ddd;
+ border-radius:10px;
+ font-size:16px;
+ margin:10px 0;
+}
+button{
+ padding:14px 20px;
+ border:0;
+ border-radius:10px;
+ background:#246bfe;
+ color:white;
+ font-weight:bold;
+ cursor:pointer;
+}
+#email{
+ background:#edf4ff;
+ font-weight:bold;
+}
+#status{
+ font-size:13px;
+ color:#53647b;
+}
+.message{
+ padding:15px;
+ border-bottom:1px solid #eee;
+}
+footer{
+ text-align:center;
+ padding:30px;
+ color:#888;
+}
+</style>
+</head>
+<body>
+
+<header>✉ NIOSMAIL</header>
+
+<main>
+<div class="card">
+
+<h1>Your Temporary Inbox</h1>
+
+<p>Choose your own email name.</p>
+
+<input id="name"
+placeholder="Enter your email name"
+maxlength="30">
+
+<input id="email"
+placeholder="Your email address"
+readonly>
+
+<button onclick="copyEmail()">Copy Email</button>
+
+<p id="status">Start typing your preferred name.</p>
+
+<hr>
+
+<h3>📥 Your Inbox</h3>
+
+<button onclick="refreshInbox()">↻ Refresh</button>
+
+<div id="inbox">
+No messages received yet.
+</div>
+
+</div>
+</main>
+
+<footer>
+NIOSMAIL © 2026
+</footer>
+
+<script>
+
+let currentName = '';
+let timer;
+
+const nameBox = document.getElementById('name');
+const emailBox = document.getElementById('email');
+
+nameBox.addEventListener('input', function(){
+
+clearTimeout(timer);
+
+const name = nameBox.value.trim().toLowerCase();
+
+currentName = '';
+emailBox.value = '';
+
+if(!/^[a-z0-9][a-z0-9._]{1,28}[a-z0-9]$/.test(name)
+|| name.includes('..')){
+document.getElementById('status').innerText =
+'Enter a valid name (3-30 characters).';
+return;
+}
+
+emailBox.value = name + '@' + window.emailDomain;
+
+document.getElementById('status').innerText =
+'Checking email availability...';
+
+timer = setTimeout(async function(){
+
+try{
+
+const response = await fetch('/api/inboxes',{
+method:'POST',
+headers:{'Content-Type':'application/json'},
+body:JSON.stringify({name})
+});
+
+const data = await response.json();
+
+if(!response.ok){
+throw new Error(data.error);
+}
+
+currentName = name;
+emailBox.value = data.email;
+
+document.getElementById('status').innerText =
+'Your email is ready!';
+
+refreshInbox();
+
+}catch(error){
+
+document.getElementById('status').innerText =
+error.message;
+
+}
+
+},1000);
+
+});
+
+async function copyEmail(){
+
+if(!emailBox.value)return;
+
+await navigator.clipboard.writeText(emailBox.value);
+
+document.getElementById('status').innerText =
+'Email copied!';
+
+}
+
+async function refreshInbox(){
+
+if(!currentName)return;
+
+try{
+
+const response = await fetch(
+'/api/inboxes/'+encodeURIComponent(currentName)+'/messages'
+);
+
+const data = await response.json();
+
+if(!response.ok)throw new Error(data.error);
+
+const box = document.getElementById('inbox');
+
+if(data.messages.length===0){
+box.innerText='No messages received yet.';
+return;
+}
+
+box.innerHTML='';
+
+data.messages.forEach(message=>{
+
+const div=document.createElement('div');
+div.className='message';
+
+const title=document.createElement('b');
+title.textContent=message.subject;
+
+const sender=document.createElement('p');
+sender.textContent='From: '+message.sender;
+
+const body=document.createElement('p');
+body.textContent=message.text;
+
+div.append(title,sender,body);
+box.appendChild(div);
+
+});
+
+}catch(error){
+
+document.getElementById('status').innerText=error.message;
+
+}
+
+}
+
+async function loadConfig(){
+
+try{
+
+const response=await fetch('/api/config');
+const data=await response.json();
+
+window.emailDomain=data.domain;
+
+}catch(error){
+
+document.getElementById('status').innerText=
+'Server connection unavailable.';
+
+}
+
+}
+
+loadConfig();
+
+</script>
+</body>
+</html>
