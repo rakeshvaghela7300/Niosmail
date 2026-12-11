@@ -149,8 +149,16 @@ body:JSON.stringify({name})
 
 const data = await response.json();
 
+ if(response.status === 409){
+  currentName = name;
+  emailBox.value = name + '@' + window.emailDomain;
+  document.getElementById('status').innerText = 'Your inbox is ready!';
+  refreshInbox();
+  return;
+}
+
 if(!response.ok){
-throw new Error(data.error);
+  throw new Error(data.error);
 }
 
 currentName = name;
