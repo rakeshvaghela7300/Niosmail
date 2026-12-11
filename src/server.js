@@ -96,7 +96,58 @@ app.get('/api/inboxes/:name/messages', (req, res) => {
     messages
   });
 });
+app.post('/api/inbound', (req, res) => {
+  const expected = process.env.INBOUND_WEBHOOK_SECRET;
+  const supplied = req.get('x-niosmail-secret');
 
+  if (!expected || expected === 'change-this-secret' || supplied !== expected) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  const to = String(req.body.to || '').toLowerCase().trim();
+  const at = to.lastIndexOf('@');
+
+  if (at < 1 || to.slice(at + 1) !== DOMAIN) {
+    return res.status(400).json({ error: 'Invalid recipient' });
+  }
+
+  const name = to.slice(0, at);
+
+  const inbox = db.prepare(
+    'SELECT id FROM inboxes WHERE local_part = ?'
+  ).get(name);
+
+  if (!inbox) {
+    return res.status(404).json({ error: 'Inbox not found' });
+  }
+
+  const sender = String(req.body.from || '').slice(0, 254);
+  const subject = String(req.body.subject || '(no subject)').slice(0, 998);
+  const text = String(req.body.text || '').slice(0, 100000);
+  const html = String(req.body.html || '').slice(0, 100000);
+
+  if (!sender || (!text && !html)) {
+    return res.status(400).json({ error: 'Invalid message' });
+  }
+
+  const result = db.prepare(`
+    INSERT INTO messages
+    (inbox_id, sender, subject, text_body, html_body, received_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(
+    inbox.id,
+    sender,
+    subject,
+    text,
+    html,
+    new Date().toISOString()
+  );
+
+  res.status(201).json({
+    success: true,
+    messageId: result.lastInsertRowid
+  });
+});
 app.use(express.static(
   path.join(__dirname, '..', 'public')
 ));
